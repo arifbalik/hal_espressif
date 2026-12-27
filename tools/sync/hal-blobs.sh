@@ -67,6 +67,21 @@ get_submodule_sha() {
     echo "${line}" | awk '{print $1}' | sed 's/^[-+]//'
 }
 
+get_esp_idf_version() {
+    local version_header="${HAL_ROOT}/components/esp_common/include/esp_idf_version.h"
+    if [ ! -f "${version_header}" ]; then
+        die "ESP-IDF version header not found: ${version_header}"
+    fi
+    local major minor patch
+    major=$(awk '/^#define[[:space:]]+ESP_IDF_VERSION_MAJOR[[:space:]]+/ {print $3; exit}' "${version_header}")
+    minor=$(awk '/^#define[[:space:]]+ESP_IDF_VERSION_MINOR[[:space:]]+/ {print $3; exit}' "${version_header}")
+    patch=$(awk '/^#define[[:space:]]+ESP_IDF_VERSION_PATCH[[:space:]]+/ {print $3; exit}' "${version_header}")
+    if [ -z "${major}" ] || [ -z "${minor}" ] || [ -z "${patch}" ]; then
+        die "Failed to parse ESP_IDF_VERSION_* from ${version_header}"
+    fi
+    echo "${major}.${minor}.${patch}"
+}
+
 download_sha256() {
     local url="$1"
     local tmpfile
@@ -184,6 +199,12 @@ main() {
         printf "%s" "${blob_sha_lines}" | sort -u > "${BLOB_SHAS_FILE}"
     fi
 
+    local esp_idf_version
+    esp_idf_version=$(get_esp_idf_version)
+    if [ -z "${ESP_IDF_SHA}" ]; then
+        die "esp_idf_sha is empty in hal-config.yml"
+    fi
+
     local module_yaml="name: hal_espressif
 package-managers:
   pip:
@@ -194,6 +215,10 @@ build:
   kconfig: zephyr/Kconfig
   settings:
     dts_root: .
+security:
+  external-references:
+    - cpe:2.3:a:espressif:esp-idf:${esp_idf_version}:*:*:*:*:*:*:*
+    - pkg:github/espressif/esp-idf@${ESP_IDF_SHA}
 blobs:${module_blobs}
 "
 
